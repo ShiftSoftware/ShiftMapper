@@ -13,7 +13,7 @@
   <ItemGroup>
     <!-- A REAL database. The EF in-memory provider translates things no database will, so a
          projection test written against it proves nothing about the SQL ShiftMapper produces. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.13" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
 
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
