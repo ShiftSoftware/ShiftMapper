@@ -155,7 +155,7 @@ Each helper has a nullable twin chosen by overload, so a `DateOnly?` source into
 
 The unwrap is written once and every other rule works lifted for free: the recursion resolves the *inner* pair and wraps `GetValueOrDefault()` around it, and the diagnostic note is composed from both halves. Note the asymmetry between the two text rows. A nullable value going *out* to text keeps its absence, because the to-text step runs before the unwrap and `ToInvariantString` has nullable overloads; only a non-nullable *value* destination has to invent a default.
 
-`GetValueOrDefault()` is emitted in the projection too.
+The projection spells the same unwrap as `(source.X ?? default(T))`. Entity Framework turns `??` into `COALESCE` for every type, but it translates `GetValueOrDefault()` only for numbers, so a `DateTime?`, `DateTimeOffset?`, `Guid?`, `bool?` or enum source would project but fail as soon as a query filtered or sorted on the member.
 
 ### Collections of simple values
 

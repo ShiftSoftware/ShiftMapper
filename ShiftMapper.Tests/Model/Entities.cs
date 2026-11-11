@@ -211,3 +211,19 @@ public class Credential
     /// <summary>Declared non-nullable, as many entities declare their binary columns.</summary>
     public byte[] Hash { get; set; } = default!;
 }
+
+/// <summary>
+/// Nullable value columns of the types EF does not translate <c>GetValueOrDefault()</c> for.
+/// Its DTO declares them non-nullable, so the projection has to default the nulls in a form the
+/// database can filter and sort on. See ProjectionTests.
+/// </summary>
+public class Delivery
+{
+    public int Id { get; set; }
+
+    public DateTime? DeliveredAt { get; set; }
+
+    public Guid? TrackingId { get; set; }
+
+    public bool? Signed { get; set; }
+}

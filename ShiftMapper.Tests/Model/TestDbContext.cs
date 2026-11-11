@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ShiftMapper.Tests.Model;
 
-/// <summary>The five tables the projection tests query, over SQLite.</summary>
+/// <summary>The tables the projection tests query, over SQLite.</summary>
 public class TestDbContext : DbContext
 {
     public TestDbContext(DbContextOptions<TestDbContext> options) : base(options)
@@ -18,6 +18,8 @@ public class TestDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
 
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

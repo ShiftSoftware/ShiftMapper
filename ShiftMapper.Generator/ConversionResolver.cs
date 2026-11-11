@@ -305,6 +305,13 @@ internal static class ConversionResolver
 
             const string NullNote = "a null source becomes the destination type's default value";
 
+            // The query spells the unwrap with `??` rather than GetValueOrDefault(). EF turns
+            // `??` into COALESCE for every type, but translates GetValueOrDefault() only for
+            // numbers: a projected `DateTime?`, `DateTimeOffset?`, `Guid?`, `bool?` or enum
+            // member worked until a query filtered or sorted on it, and then failed with
+            // "could not be translated".
+            string queryUnwrap = $"({{0}} ?? default({FullName(sourceCore)}))";
+
             // Unwrapping is only a note, but whatever is wrapped inside it may be more than
             // that: `long?` to `int` both defaults the nulls AND narrows the rest, and the
             // narrowing is the half worth a warning.
@@ -312,7 +319,7 @@ internal static class ConversionResolver
                 inner.Apply("{0}.GetValueOrDefault()"),
                 inner.Risk == ConversionRisk.Narrowing ? ConversionRisk.Narrowing : ConversionRisk.Lossy,
                 inner.Note is null ? NullNote : $"{NullNote}, and {inner.Note}",
-                queryTemplate: inner.ApplyQuery("{0}.GetValueOrDefault()"),
+                queryTemplate: inner.ApplyQuery(queryUnwrap),
                 projectionRefusal: inner.ProjectionRefusal,
                 capturesMapper: inner.CapturesMapper);
         }

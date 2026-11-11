@@ -147,6 +147,18 @@ public sealed class DatabaseFixture : IDisposable
 
         context.AddRange(acme, globex, erbil, duhok, hammer, drill, first, second);
 
+        // One delivery with every value and one with none, so a filter on a defaulted member has a
+        // null row to match or skip.
+        context.AddRange(
+            new Delivery
+            {
+                Id = 1,
+                DeliveredAt = new DateTime(2026, 3, 1, 9, 30, 0, DateTimeKind.Utc),
+                TrackingId = new Guid("6f1c2b8e-0d4a-4c1e-9b7f-3a2d5e8c1f40"),
+                Signed = true,
+            },
+            new Delivery { Id = 2 });
+
         context.AddRange(
             new InvoiceLine { Id = 1, InvoiceId = first.Id, ProductId = hammer.Id, Quantity = 2, UnitPrice = 12.50m },
             new InvoiceLine { Id = 2, InvoiceId = first.Id, ProductId = drill.Id, Quantity = 1, UnitPrice = 99.00m },

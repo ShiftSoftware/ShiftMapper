@@ -195,6 +195,10 @@ public class TestMapper : ShiftMapperBase
         CreateMap<Credential, Credential>();
         CreateMap<CredentialDto, Credential>();
         CreateMap<Credential, CredentialDto>();
+
+        // Nullable value columns into non-nullable members: a null becomes the type's default, in a
+        // form the database can still filter and sort on. See ProjectionTests.
+        CreateMap<Delivery, DeliveryDto>();
     }
 
     /// <summary>Proof that constructor injection reached this instance.</summary>

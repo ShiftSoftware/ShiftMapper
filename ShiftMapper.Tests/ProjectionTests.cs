@@ -203,4 +203,39 @@ public class ProjectionTests
 
         Assert.Contains("APPLY", error.Message);
     }
+
+    /// <summary>
+    /// A nullable column into a non-nullable member is defaulted with <c>??</c> in the query, which
+    /// EF turns into <c>COALESCE</c> for every type. <c>GetValueOrDefault()</c>, the in-memory
+    /// spelling, is only translated for numbers: a filter or sort on a defaulted
+    /// <c>DateTime</c>, <c>Guid</c> or <c>bool</c> member failed with "could not be translated".
+    /// </summary>
+    [Fact]
+    public void A_defaulted_nullable_column_can_be_filtered_and_sorted_on()
+    {
+        using TestDbContext context = _fixture.CreateContext();
+
+        IQueryable<DeliveryDto> deliveries = _fixture.Mapper.ProjectTo<DeliveryDto>(context.Deliveries);
+        var deliveredAt = new DateTime(2026, 3, 1, 9, 30, 0, DateTimeKind.Utc);
+        var trackingId = new Guid("6f1c2b8e-0d4a-4c1e-9b7f-3a2d5e8c1f40");
+
+        Assert.Equal([1], deliveries.Where(d => d.DeliveredAt == deliveredAt).Select(d => d.Id).ToList());
+        Assert.Equal([1], deliveries.Where(d => d.TrackingId == trackingId).Select(d => d.Id).ToList());
+        Assert.Equal([1], deliveries.Where(d => d.Signed).Select(d => d.Id).ToList());
+        Assert.Equal([2, 1], deliveries.OrderBy(d => d.DeliveredAt).Select(d => d.Id).ToList());
+        Assert.Contains("COALESCE", deliveries.Where(d => d.Signed).ToQueryString());
+    }
+
+    /// <summary>The null row reads as the defaults, the same answer the in-memory map gives.</summary>
+    [Fact]
+    public void A_null_column_projects_as_the_default_value()
+    {
+        using TestDbContext context = _fixture.CreateContext();
+
+        DeliveryDto empty = _fixture.Mapper.ProjectTo<DeliveryDto>(context.Deliveries).Single(d => d.Id == 2);
+
+        Assert.Equal(default, empty.DeliveredAt);
+        Assert.Equal(Guid.Empty, empty.TrackingId);
+        Assert.False(empty.Signed);
+    }
 }

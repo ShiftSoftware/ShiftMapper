@@ -228,18 +228,21 @@ public class ConversionMatrixTests
 
     [Theory]
     // Only the null-becomes-default part: a note.
-    [InlineData("int?", "int", "source.Value.GetValueOrDefault()", "SM0008")]
-    [InlineData("int?", "long", "source.Value.GetValueOrDefault()", "SM0008")]
-    [InlineData("DateTime?", "DateTime", "source.Value.GetValueOrDefault()", "SM0008")]
+    // The projection spells the unwrap with `??`, which EF translates to COALESCE for every type;
+    // it translates GetValueOrDefault() only for numbers.
+    [InlineData("int?", "int", "source.Value.GetValueOrDefault()", "(source.Value ?? default(int))", "SM0008")]
+    [InlineData("int?", "long", "source.Value.GetValueOrDefault()", "(source.Value ?? default(int))", "SM0008")]
+    [InlineData("DateTime?", "DateTime", "source.Value.GetValueOrDefault()", "(source.Value ?? default(global::System.DateTime))", "SM0008")]
+    [InlineData("Guid?", "Guid", "source.Value.GetValueOrDefault()", "(source.Value ?? default(global::System.Guid))", "SM0008")]
     // Null becomes default AND the rest narrows. The narrowing is the half worth a warning.
-    [InlineData("long?", "int", "unchecked((int)source.Value.GetValueOrDefault())", "SM0010")]
+    [InlineData("long?", "int", "unchecked((int)source.Value.GetValueOrDefault())", "unchecked((int)(source.Value ?? default(long)))", "SM0010")]
     public void A_nullable_source_filling_a_non_nullable_destination(
-        string source, string destination, string expected, string diagnostic)
+        string source, string destination, string expected, string expectedQuery, string diagnostic)
     {
         GeneratorRun run = Pair(source, destination);
 
         Assert.Equal(new[] { diagnostic }, run.Ids());
-        run.Compiles().Emits("Value = " + expected + ",");
+        run.Compiles().Emits("Value = " + expected + ",").Emits("Value = " + expectedQuery + ",");
     }
 
     // -----------------------------------------------------------------

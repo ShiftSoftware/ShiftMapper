@@ -454,3 +454,15 @@ public class CredentialDto
 
     public byte[] Hash { get; set; } = default!;
 }
+
+/// <summary>The non-nullable side of <see cref="Delivery"/>: every null becomes its type's default.</summary>
+public class DeliveryDto
+{
+    public int Id { get; set; }
+
+    public DateTime DeliveredAt { get; set; }
+
+    public Guid TrackingId { get; set; }
+
+    public bool Signed { get; set; }
+}
