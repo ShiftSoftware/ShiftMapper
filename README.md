@@ -1528,6 +1528,8 @@ feature is described. What does not exist is `NullSubstitute` — deliberately, 
 [Migrating from AutoMapper](docs/automapper-migration.md) — and the code fixes for rules other
 than SM0001 and SM0011.
 
-## License
+## Licence and ownership
 
-MIT. See [LICENSE](LICENSE).
+Copyright 2026 Shift Software Company for General Trading and Information Technology Ltd. Licensed under the [Apache License, Version 2.0](https://github.com/ShiftSoftware/ShiftMapper/blob/master/LICENSE).
+
+The open-source components here stay open source when they are installed in a customer's own application. See [Licence and ownership](https://github.com/ShiftSoftware/ShiftMapper/blob/master/LICENSING.md).

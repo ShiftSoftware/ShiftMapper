@@ -31,11 +31,11 @@
     <Product>ShiftMapper</Product>
     <Authors>Shift Software</Authors>
     <Company>Shift Software</Company>
-    <Copyright>Copyright (c) Shift Software</Copyright>
+    <Copyright>Copyright 2026 Shift Software Company for General Trading and Information Technology Ltd</Copyright>
     <PackageProjectUrl>https://github.com/ShiftSoftware/ShiftMapper</PackageProjectUrl>
     <RepositoryUrl>https://github.com/ShiftSoftware/ShiftMapper</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
 
     <!--
       ONE version for the whole repository. The runtime library and the generator are two
