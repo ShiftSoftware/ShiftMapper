@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -14,16 +14,12 @@
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- The container: the mapper is resolved the way an application resolves it. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
 
     <!--
-      THE TWO THE PLAN NAMES. AutoMapper is pinned to 14.0.0, the last MIT release: 15.0 moved
-      to a commercial licence with a LicenseKey setting, and a benchmark should not carry a
-      "did you configure the licence" caveat. The engine is the same one - configuration read
-      at run time, expression trees compiled on first use - which is the approach being measured.
-      Bump the version below to compare against a newer one.
+      AutoMapper was compared here until December 2026 (pinned to 14.0.0, the last MIT release).
+      It was removed because its later versions need a paid licence. Its last numbers are in RESULTS.md.
     -->
-    <PackageReference Include="AutoMapper" Version="14.0.0" />
 
     <!-- Mapperly is a source generator too, so it is the comparison that matters most. -->
     <PackageReference Include="Riok.Mapperly" Version="4.3.1" />

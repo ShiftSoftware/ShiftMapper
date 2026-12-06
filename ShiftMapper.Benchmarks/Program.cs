@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using AutoMapper.QueryableExtensions;
 using BenchmarkDotNet.Running;
 using ShiftMapper.Benchmarks;
 
@@ -43,7 +42,6 @@ internal static class Shapes
         var mapperly = new MapperlyMapper();
 
         Show("ShiftMapper", shift.ProjectTo<InvoiceDto>(invoices).Expression);
-        Show("AutoMapper", invoices.ProjectTo<InvoiceDto>(Competitors.AutoMapperConfiguration).Expression);
         Show("Mapperly", mapperly.ProjectToInvoiceDto(invoices).Expression);
     }
 

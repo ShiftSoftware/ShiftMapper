@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           # Matches the TargetFramework the library and both test projects use.
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
 
       - name: Restore
         run: dotnet restore ShiftMapper.slnx
@@ -55,8 +55,8 @@ jobs:
           for required in \
             analyzers/dotnet/cs/ShiftMapper.Generator.dll \
             analyzers/dotnet/cs/ShiftMapper.CodeFixes.dll \
-            lib/net10.0/ShiftMapper.dll \
-            lib/net10.0/ShiftMapper.xml \
+            lib/net11.0/ShiftMapper.dll \
+            lib/net11.0/ShiftMapper.xml \
             README.md \
             icon.png
           do

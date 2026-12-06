@@ -608,7 +608,7 @@ and it has to run **over your package**. If it does not, your assembly carries n
 attributes — and no generated `Map` methods — and every application that uses your mapper or pack
 gets SM0028.
 
-`dotnet add package ShiftSoftware.ShiftMapper` delivers both halves: `lib/net10.0` holds the
+`dotnet add package ShiftSoftware.ShiftMapper` delivers both halves: `lib/net11.0` holds the
 runtime types your mapper and pack derive from, and `analyzers/dotnet/cs` holds the generator, which
 NuGet hands to the compiler. A library that references the package the ordinary way is already covered.
 Inside this repository, where there is no package, `Contoso.Platform` says the same thing with

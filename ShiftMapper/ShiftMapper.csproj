@@ -2,14 +2,14 @@
 
   <PropertyGroup>
     <!--
-      TFM POLICY, stated rather than implied: the runtime library targets net10.0 and nothing
+      TFM POLICY, stated rather than implied: the runtime library targets net11.0 and nothing
       else. One target means the conversion table and the projection shapes are verified against
       one BCL and one EF Core, and every earlier target would have to be tested for the
       conversions and the projection shapes it changes. The generator is a separate matter:
       netstandard2.0 keeps its plugin assembly compatible with compiler and IDE hosts; its
       Microsoft.CodeAnalysis package version sets the minimum Roslyn API those hosts must provide.
     -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
@@ -49,9 +49,6 @@
     <None Include="Images\icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-  </ItemGroup>
 
   <!-- ================= Carrying the generator ====================================== -->
 
@@ -79,7 +76,7 @@
 
   <!--
     ONE PackageReference, both halves. NuGet gives analyzers/dotnet/cs to the compiler and
-    lib/net10.0 to the application, so `dotnet add package ShiftSoftware.ShiftMapper` installs
+    lib/net11.0 to the application, so `dotnet add package ShiftSoftware.ShiftMapper` installs
     the runtime types AND the generator that writes against them. Shipping them separately
     would let a project end up with two versions that disagree about what CreateMap means.
   -->
