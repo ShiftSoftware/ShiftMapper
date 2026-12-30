@@ -275,8 +275,10 @@ internal static class DeclaredMappers
                 if (!usable)
                     continue;
 
-                var members = new List<AttributeData>();
-                var includes = new List<AttributeData>();
+                // Members and includes BY THE PAIR THEY BELONG TO, so that each map finds its own directly.
+                // Searching all of them for every map costs the square of the number of maps in a package.
+                var members = new Dictionary<string, List<AttributeData>>(StringComparer.Ordinal);
+                var includes = new Dictionary<string, List<AttributeData>>(StringComparer.Ordinal);
                 var maps = new List<AttributeData>();
 
                 foreach (AttributeData attribute in assembly.GetAttributes())
@@ -321,9 +323,9 @@ internal static class DeclaredMappers
                         Note(attribute, recovered);
                     }
                     else if (Same(kind, memberMarker))
-                        members.Add(attribute);
+                        AddToPair(members, attribute);
                     else if (Same(kind, includeMarker))
-                        includes.Add(attribute);
+                        AddToPair(includes, attribute);
                     else if (Same(kind, conversionMarker))
                     {
                         ReadConversion(attribute, conversions, assembly.Name, problems);
@@ -424,8 +426,8 @@ internal static class DeclaredMappers
     private static void ReadMap(
         Compilation compilation,
         AttributeData attribute,
-        List<AttributeData> members,
-        List<AttributeData> includes,
+        Dictionary<string, List<AttributeData>> members,
+        Dictionary<string, List<AttributeData>> includes,
         Recovered recovered,
         List<string> problems)
     {
@@ -441,15 +443,13 @@ internal static class DeclaredMappers
             return;
         }
 
-        string pair = Key(declaredBy!) + "|" + Key(source!) + "|" + Key(destination!);
+        string pair = PairKey(declaredBy!, source!, destination!);
 
         var customized = ImmutableArray.CreateBuilder<CustomProperty>();
 
-        foreach (AttributeData member in members)
+        foreach (AttributeData member in OfPair(members, pair))
         {
-            if (!Types(member, out INamedTypeSymbol? memberDeclaredBy, out INamedTypeSymbol? memberSource, out INamedTypeSymbol? memberDestination)
-                && Key(memberDeclaredBy!) + "|" + Key(memberSource!) + "|" + Key(memberDestination!) == pair
-                && member.ConstructorArguments.Length == 4
+            if (member.ConstructorArguments.Length == 4
                 && member.ConstructorArguments[3].Value is string name)
             {
                 customized.Add(new CustomProperty(
@@ -465,20 +465,14 @@ internal static class DeclaredMappers
 
         var derived = ImmutableArray.CreateBuilder<DerivedPair>();
 
-        foreach (AttributeData include in includes)
+        foreach (AttributeData include in OfPair(includes, pair))
         {
             if (include.ConstructorArguments.Length != 5
-                || include.ConstructorArguments[0].Value is not INamedTypeSymbol includeDeclaredBy
-                || include.ConstructorArguments[1].Value is not INamedTypeSymbol includeSource
-                || include.ConstructorArguments[2].Value is not INamedTypeSymbol includeDestination
                 || include.ConstructorArguments[3].Value is not INamedTypeSymbol derivedSource
                 || include.ConstructorArguments[4].Value is not INamedTypeSymbol derivedDestination)
             {
                 continue;
             }
-
-            if (Key(includeDeclaredBy) + "|" + Key(includeSource) + "|" + Key(includeDestination) != pair)
-                continue;
 
             derived.Add(new DerivedPair(
                 FullName(derivedSource),
@@ -665,6 +659,26 @@ internal static class DeclaredMappers
 
         return declaredBy is null || source is null || destination is null;
     }
+
+    /// <summary>Files a member or an include under the pair its first three arguments name; a malformed one is left out.</summary>
+    private static void AddToPair(Dictionary<string, List<AttributeData>> byPair, AttributeData attribute)
+    {
+        if (Types(attribute, out INamedTypeSymbol? declaredBy, out INamedTypeSymbol? source, out INamedTypeSymbol? destination))
+            return;
+
+        string pair = PairKey(declaredBy!, source!, destination!);
+
+        if (!byPair.TryGetValue(pair, out List<AttributeData> list))
+            byPair[pair] = list = new List<AttributeData>();
+
+        list.Add(attribute);
+    }
+
+    private static IEnumerable<AttributeData> OfPair(Dictionary<string, List<AttributeData>> byPair, string pair) =>
+        byPair.TryGetValue(pair, out List<AttributeData> list) ? list : [];
+
+    private static string PairKey(INamedTypeSymbol declaredBy, INamedTypeSymbol source, INamedTypeSymbol destination) =>
+        Key(declaredBy) + "|" + Key(source) + "|" + Key(destination);
 
     /// <summary>Records that this type was built with the generator and had something to say.</summary>
     private static void Note(AttributeData attribute, Recovered recovered)

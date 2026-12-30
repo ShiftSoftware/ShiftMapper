@@ -421,23 +421,22 @@ public sealed partial class ShiftMapperGenerator
         INamedTypeSymbol? allMemberOptions = compilation.GetTypeByMetadataName(AllMemberOptionsMetadataName);
         INamedTypeSymbol? mapOptions = compilation.GetTypeByMetadataName(MapOptionsMetadataName);
 
+        HashSet<string> names = SurfaceMemberNames(compilation, surfaceBase, mapExpression, cancellationToken);
+
         foreach (SyntaxTree tree in compilation.SyntaxTrees)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // The analyzer's compilation holds what this generator wrote. No configuration lambda is ever
+            // written there, and its projections are among the largest expressions in the project.
+            if (IsOwnOutput(tree) || !Mentions(tree.GetText(cancellationToken).ToString(), names))
+                continue;
+
             SemanticModel? model = null;
 
-            foreach (LambdaExpressionSyntax lambda in tree.GetRoot(cancellationToken).DescendantNodes().OfType<LambdaExpressionSyntax>())
+            foreach ((LambdaExpressionSyntax lambda, ParameterSyntax parameter) in SurfaceCandidates(tree.GetRoot(cancellationToken), names, cancellationToken))
             {
-                ParameterSyntax? parameter = lambda switch
-                {
-                    SimpleLambdaExpressionSyntax simple => simple.Parameter,
-                    ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters.Count: 1 } parenthesized => parenthesized.ParameterList.Parameters[0],
-                    _ => null,
-                };
-
-                if (parameter is null)
-                    continue;
+                cancellationToken.ThrowIfCancellationRequested();
 
                 model ??= compilation.GetSemanticModel(tree);
 
@@ -462,6 +461,186 @@ public sealed partial class ShiftMapperGenerator
         return surfaces;
     }
 
+    /// <summary>The one member of a surface that is read by its name alone: <c>m.Nested(n)</c>.</summary>
+    private const string NestedMember = "Nested";
+
+    /// <summary>
+    /// The names a configuration lambda has to mention for <see cref="ReadSurface"/> to find anything in it:
+    /// <c>Nested</c>, and every property that can be a <c>MapExpression</c> — declared as one, or declared on
+    /// a surface, or in an extension block, as a type parameter, which may be closed over one.
+    ///
+    /// <para>Two things the old, slower search read are left out on purpose: a parameter of another type that
+    /// SHADOWS the surface's (<c>m =&gt; … Lazy&lt;MapExpression&lt;…&gt;&gt; m … m.Value</c>), which configures
+    /// nothing, and a name written with an invisible formatting character inside it.</para>
+    /// </summary>
+    private static HashSet<string> SurfaceMemberNames(
+        Compilation compilation, INamedTypeSymbol surfaceBase, INamedTypeSymbol mapExpression, CancellationToken cancellationToken)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal) { NestedMember };
+
+        AddFrom(compilation.Assembly);
+
+        foreach (IAssemblySymbol assembly in AssembliesAboveTheRuntime(compilation, cancellationToken))
+            AddFrom(assembly);
+
+        return names;
+
+        void AddFrom(IAssemblySymbol assembly)
+        {
+            foreach (INamedTypeSymbol type in LocalTypes(assembly.GlobalNamespace, cancellationToken))
+            {
+                foreach (ISymbol member in type.GetMembers())
+                {
+                    if (member is IPropertySymbol property
+                        && (SymbolEqualityComparer.Default.Equals(property.Type.OriginalDefinition, mapExpression)
+                            || (property.Type is ITypeParameterSymbol && (type.IsExtension || DerivesFrom(type, surfaceBase)))))
+                    {
+                        names.Add(property.Name);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The runtime and every referenced assembly that reaches it, directly or through others: a surface that
+    /// derives from another package's surface need not mention the runtime itself.
+    /// </summary>
+    private static List<IAssemblySymbol> AssembliesAboveTheRuntime(Compilation compilation, CancellationToken cancellationToken)
+    {
+        var reached = new List<IAssemblySymbol>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { RuntimeAssemblyName };
+
+        List<IAssemblySymbol> open = compilation.References
+            .Select(compilation.GetAssemblyOrModuleSymbol)
+            .OfType<IAssemblySymbol>()
+            .ToList();
+
+        // Rounds, because a reference may be listed before the one it reaches the runtime through.
+        for (int before = -1; before != reached.Count;)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            before = reached.Count;
+
+            open.RemoveAll(assembly =>
+            {
+                if (assembly.Name != RuntimeAssemblyName
+                    && !assembly.Modules.Any(module => module.ReferencedAssemblies.Any(referenced => names.Contains(referenced.Name))))
+                {
+                    return false;
+                }
+
+                names.Add(assembly.Name);
+                reached.Add(assembly);
+
+                return true;
+            });
+        }
+
+        return reached;
+    }
+
+    /// <summary>
+    /// Whether a file's text holds any of the names. A name can also be written with a unicode escape, so a
+    /// file with one anywhere is taken as holding them.
+    /// </summary>
+    private static bool Mentions(string text, HashSet<string> names)
+    {
+        foreach (string name in names)
+        {
+            if (text.IndexOf(name, StringComparison.Ordinal) >= 0)
+                return true;
+        }
+
+        return text.IndexOf("\\u", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// The lambdas of one file that <see cref="ReadSurface"/> could find anything in, in source order —
+    /// answered from syntax alone, in one walk of the file.
+    ///
+    /// <para><b>Why it exists.</b> Asking for the TYPE of a lambda's parameter binds the whole statement
+    /// around the lambda. A project with EF migrations has thousands of lambdas in very large methods, and
+    /// asking each of them was over 90% of this generator's time there.</para>
+    ///
+    /// <para><b>Why it loses nothing.</b> <see cref="ReadSurface"/> acts on two shapes only: a one-argument
+    /// call <c>m.Nested(n)</c>, and <c>m.List</c> read as a property that is a <c>MapExpression</c>. Such a
+    /// property has one of the names given, and it cannot be called, so <c>m.Something(…)</c> is never the
+    /// second shape. Keep the two in step: a shape read there and not listed here is a configuration lost
+    /// in silence.</para>
+    /// </summary>
+    private static List<(LambdaExpressionSyntax Lambda, ParameterSyntax Parameter)> SurfaceCandidates(
+        SyntaxNode root, HashSet<string> names, CancellationToken cancellationToken)
+    {
+        var candidates = new List<(LambdaExpressionSyntax Lambda, ParameterSyntax Parameter)>();
+        var found = new HashSet<LambdaExpressionSyntax>();
+
+        foreach (SyntaxNode node in root.DescendantNodes())
+        {
+            if (node is not MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax identifier } access
+                || !names.Contains(access.Name.Identifier.ValueText))
+            {
+                continue;
+            }
+
+            if (access.Parent is InvocationExpressionSyntax call
+                && (access.Name.Identifier.ValueText != NestedMember || call.ArgumentList.Arguments.Count != 1))
+            {
+                continue;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // EVERY enclosing lambda whose parameter has that name, not the nearest alone: ReadSurface goes
+            // by the name too, so a lambda inside another one that reuses the name is read for both.
+            for (SyntaxNode? outer = access.Parent; outer is not null and not MemberDeclarationSyntax; outer = outer.Parent)
+            {
+                if (outer is LambdaExpressionSyntax lambda
+                    && OnlyParameter(lambda) is { } parameter
+                    && parameter.Identifier.ValueText == identifier.Identifier.ValueText
+                    && lambda.Body.FullSpan.Contains(access.FullSpan)
+                    && found.Add(lambda))
+                {
+                    candidates.Add((lambda, parameter));
+                }
+            }
+        }
+
+        // An outer lambda always starts before the ones inside it, so this is the order of a walk.
+        candidates.Sort(static (a, b) => a.Lambda.SpanStart.CompareTo(b.Lambda.SpanStart));
+
+        return candidates;
+    }
+
+    private static ParameterSyntax? OnlyParameter(LambdaExpressionSyntax lambda) => lambda switch
+    {
+        SimpleLambdaExpressionSyntax simple => simple.Parameter,
+        ParenthesizedLambdaExpressionSyntax { ParameterList.Parameters.Count: 1 } parenthesized => parenthesized.ParameterList.Parameters[0],
+        _ => null,
+    };
+
+    /// <summary>
+    /// Whether this generator wrote the file: the compiler puts a generated file in a folder named after
+    /// the generator's type, on disk and in memory alike.
+    /// </summary>
+    private static bool IsOwnOutput(SyntaxTree tree)
+    {
+        string path = tree.FilePath;
+        int file = path.LastIndexOfAny(PathSeparators);
+
+        if (file <= 0)
+            return false;
+
+        int folder = path.LastIndexOfAny(PathSeparators, file - 1) + 1;
+
+        return string.CompareOrdinal(path, folder, OwnOutputFolder, 0, OwnOutputFolder.Length) == 0
+            && file - folder == OwnOutputFolder.Length;
+    }
+
+    private static readonly char[] PathSeparators = ['/', '\\'];
+
+    private static readonly string OwnOutputFolder = typeof(ShiftMapperGenerator).FullName;
+
     private static void ReadSurface(
         SemanticModel model,
         LambdaExpressionSyntax lambda,
@@ -485,7 +664,7 @@ public sealed partial class ShiftMapperGenerator
             }
 
             // m.Nested(n) — the per-type depth. A constant, because it is baked.
-            if (access.Name.Identifier.ValueText == "Nested"
+            if (access.Name.Identifier.ValueText == NestedMember
                 && access.Parent is InvocationExpressionSyntax nestedCall
                 && nestedCall.ArgumentList.Arguments.Count == 1)
             {

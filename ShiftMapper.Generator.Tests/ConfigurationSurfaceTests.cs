@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using ShiftMapper.Generator.Tests.Infrastructure;
 using Xunit;
 
@@ -459,4 +460,131 @@ public class ConfigurationSurfaceTests
 
         run.None("SM0011");
     }
+
+    /// <summary>
+    /// Which lambdas could be a surface is first decided from syntax, so that the types of thousands of
+    /// unrelated lambdas are never asked for. Every way of writing one has to get through that test.
+    /// </summary>
+    [Theory]
+    [InlineData("(m) => m.Nested(0)")]
+    [InlineData("(RepositoryMapping<Invoice, InvoiceListDto, InvoiceDto> m) => m.Nested(0)")]
+    [InlineData("static m => { m.Nested(0); }")]
+    [InlineData("m => { m.List.ForMember(d => d.Total, opt => opt.Ignore()); m.Nested(0); }")]
+    public void Every_way_of_writing_the_lambda_is_read(string lambda)
+    {
+        GeneratorRun run = Run(Repository(lambda));
+
+        run.Compiles()
+           .Emits("MapToInvoiceDto(global::App.Invoice source)")
+           .DoesNotEmit("MapToInvoiceLineDto(");
+    }
+
+    [Theory]
+    [InlineData("m => (m.List).ForMember(d => d.Total, opt => opt.MapFrom(e => e.Lines.Count))")]
+    [InlineData("m => m.List.ForMember(d => d.Total, opt => opt.MapFrom(e => e.Lines.Count))")]
+    [InlineData("(m) => { m.ToString(); m.List.ForMember(d => d.Total, opt => opt.MapFrom(e => e.Lines.Count)); }")]
+    [InlineData("m => m.List.ForMember(d => d.Total, opt => opt.MapFrom(m => m.Lines.Count))")]
+    public void A_handle_is_read_however_it_is_reached(string lambda) =>
+        Run(Repository(lambda)).Compiles()
+            .Emits(TotalFrom("InvoiceRepository"));
+
+    /// <summary>
+    /// A handle whose declared type is a type parameter, on a surface in a package that never mentions the
+    /// runtime: it derives from another package's surface.
+    /// </summary>
+    [Fact]
+    public void A_handle_declared_two_packages_away_is_read()
+    {
+        const string first =
+            """
+            using ShiftMapper;
+            namespace First { public class Surface : ShiftMapperConfigurationSurface { } }
+            """;
+
+        const string second = "namespace Second { public class Surface<THandle> : First.Surface { public THandle Handle => default!; } }";
+
+        GeneratorRun run = GeneratorHarness.RunWithPackages([first, second], Framework + Types + Repository("m => m.ToString()") +
+            """
+
+            namespace App
+            {
+                public static class Elsewhere
+                {
+                    public static void Use(Action<Second.Surface<MapExpression<Invoice, InvoiceListDto>>> configure) { }
+                    public static void Go() => Use(m => m.Handle.ForMember(d => d.Total, opt => opt.MapFrom(e => e.Lines.Count)));
+                }
+            }
+            """, chained: true);
+
+        run.Compiles().Emits(TotalFrom("Elsewhere"));
+    }
+
+    [Fact]
+    public void A_handle_declared_by_an_extension_block_is_read()
+    {
+        GeneratorRun run = Run(Repository("m => m.ToString()") +
+            """
+
+            namespace App
+            {
+                public class Surface<THandle> : ShiftMapperConfigurationSurface { }
+
+                public static class Extensions
+                {
+                    extension<THandle>(Surface<THandle> surface) { public THandle Handle => default!; }
+                }
+
+                public static class Elsewhere
+                {
+                    public static void Use(Action<Surface<MapExpression<Invoice, InvoiceListDto>>> configure) { }
+                    public static void Go() => Use(m => m.Handle.ForMember(d => d.Total, opt => opt.MapFrom(e => e.Lines.Count)));
+                }
+            }
+            """);
+
+        run.Compiles().Emits(TotalFrom("Elsewhere"));
+    }
+
+    private static string TotalFrom(string configurator) =>
+        $"Customizations.Value<global::App.Invoice, global::App.InvoiceListDto, int>(\"Total\", typeof(global::App.{configurator}))";
+
+    /// <summary>
+    /// The files this generator wrote are not searched for surfaces: the analyzer sees them, they hold the
+    /// largest expressions in a project, and no surface is ever written there. The folder the compiler puts
+    /// them in tells them apart, and only that exact folder does.
+    /// </summary>
+    [Theory]
+    [InlineData("ShiftMapper.Generator/ShiftMapper.Generator.ShiftMapperGenerator/File.cs", false)]
+    [InlineData(@"obj\generated\ShiftMapper.Generator.ShiftMapperGenerator\File.cs", false)]
+    [InlineData("My.ShiftMapper.Generator.ShiftMapperGenerator/File.cs", true)]
+    [InlineData("ShiftMapper.Generator.ShiftMapperGenerator/Mine/File.cs", true)]
+    [InlineData("ShiftMapper.Generator.ShiftMapperGenerator.cs", true)]
+    [InlineData("", true)]
+    public void Only_the_generators_own_files_are_skipped(string path, bool read)
+    {
+        var compilation = CSharpCompilation.Create(
+            "Paths",
+            [CSharpSyntaxTree.ParseText(Framework + Types + Repository("m => m.Nested(0)"), path: path)],
+            GeneratorHarness.MetadataReferences,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        string generated = string.Join("\n", CSharpGeneratorDriver.Create(new ShiftMapperGenerator())
+            .RunGenerators(compilation).GetRunResult().GeneratedTrees);
+
+        Assert.Contains("MapToInvoiceDto(", generated);
+        Assert.Equal(read, !generated.Contains("MapToInvoiceLineDto("));
+    }
+
+    private static string Repository(string lambda) =>
+        $$"""
+        namespace App
+        {
+            public class InvoiceRepository : Repository<Invoice, InvoiceListDto, InvoiceDto>
+            {
+                public InvoiceRepository() : base(o => o.Mapping({{lambda}}))
+                {
+                }
+            }
+        }
+        """;
 }
